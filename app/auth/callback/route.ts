@@ -4,7 +4,10 @@ import { createServerClient } from '@supabase/ssr'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
-  const next = searchParams.get('next') ?? '/'
+  const rawNext = searchParams.get('next') ?? '/'
+  const redirectTarget = rawNext.startsWith('http://') || rawNext.startsWith('https://')
+    ? rawNext
+    : `${origin}${rawNext.startsWith('/') ? rawNext : `/${rawNext}`}`
 
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co'
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder'
@@ -38,14 +41,14 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
+      return NextResponse.redirect(redirectTarget)
     }
     console.error('exchangeCodeForSession failed:', error.message)
   }
 
   // --- OTP / magic-link flow (token_hash + type) ---
-  // generateLink() produces a Supabase verify URL that redirects here with
-  // token_hash and type instead of a PKCE code.
+  // generateLink() produces a hashed_token we pass directly to /auth/callback
+  // so verifyOtp() establishes the SSR session cookies on the server.
   const tokenHash = searchParams.get('token_hash')
   const type = searchParams.get('type') as
     | 'magiclink'
@@ -58,7 +61,7 @@ export async function GET(request: Request) {
   if (tokenHash && type) {
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
+      return NextResponse.redirect(redirectTarget)
     }
     console.error('verifyOtp failed:', error.message)
   }

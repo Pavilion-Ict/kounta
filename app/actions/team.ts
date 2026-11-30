@@ -93,27 +93,28 @@ export async function inviteTeamMember(email: string, role: "owner" | "staff") {
   const inviterName = user.user_metadata?.full_name || user.email || "A team admin";
   const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-  // The accept-invite page URL — this is where Supabase will redirect after magic-link auth
-  const acceptInviteUrl = `${appUrl}/auth/accept-invite?token=${token}`;
+  // Relative path for the accept-invite page (used as `next` in /auth/callback)
+  const acceptInvitePath = `/auth/accept-invite?token=${token}`;
+  const acceptInviteUrl = `${appUrl}${acceptInvitePath}`;
 
-  // Route the magic link through /auth/callback so the PKCE code gets exchanged
-  // and the session cookie is established BEFORE the accept-invite page runs.
-  const callbackUrl = `${appUrl}/auth/callback?next=${encodeURIComponent(acceptInviteUrl)}`;
-
-  // Generate a Supabase magic link that signs the invitee in (creating their account if
-  // needed) and redirects them to the accept-invite page.
-  // The redirect goes through /auth/callback which exchanges the code, then follows `next`.
+  // Generate a Supabase magic link token for the invitee (creating their auth user if needed).
+  // We build a direct /auth/callback?token_hash=...&type=...&next=... URL using hashed_token
+  // so that our server-side callback verifies the OTP via verifyOtp() and sets SSR cookies,
+  // instead of relying on Supabase's implicit-flow hash fragment (#access_token=...) or redirect allowlist.
   const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email: cleanEmail,
     options: {
-      redirectTo: callbackUrl,
+      redirectTo: `${appUrl}/auth/callback?next=${encodeURIComponent(acceptInvitePath)}`,
     },
   });
 
-  // Fall back to the plain accept-invite URL if magic-link generation fails
-  // (e.g. Supabase email auth disabled) — the invitee will need an existing account.
-  const inviteUrl = linkData?.properties?.action_link ?? acceptInviteUrl;
+  const hashedToken = linkData?.properties?.hashed_token;
+  const verificationType = linkData?.properties?.verification_type || "magiclink";
+
+  const inviteUrl = hashedToken
+    ? `${appUrl}/auth/callback?token_hash=${encodeURIComponent(hashedToken)}&type=${encodeURIComponent(verificationType)}&next=${encodeURIComponent(acceptInvitePath)}`
+    : acceptInviteUrl;
 
   if (linkError) {
     console.warn("Magic link generation failed, falling back to plain invite URL:", linkError.message);

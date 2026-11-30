@@ -32,8 +32,8 @@ export async function POST(req: NextRequest) {
     }
 
     const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const acceptInviteUrl = `${appUrl}/auth/accept-invite?token=${token}`;
-    const callbackUrl = `${appUrl}/auth/callback?next=${encodeURIComponent(acceptInviteUrl)}`;
+    const acceptInvitePath = `/auth/accept-invite?token=${token}`;
+    const callbackUrl = `${appUrl}/auth/callback?next=${encodeURIComponent(acceptInvitePath)}`;
 
     // Generate a fresh magic link for the invitee
     const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
@@ -42,22 +42,25 @@ export async function POST(req: NextRequest) {
       options: { redirectTo: callbackUrl },
     });
 
-    if (linkError || !linkData?.properties?.action_link) {
+    const hashedToken = linkData?.properties?.hashed_token;
+    const verificationType = linkData?.properties?.verification_type || "magiclink";
+
+    if (linkError || !hashedToken) {
       return NextResponse.json(
         { error: "Could not generate sign-in link. Please contact support." },
         { status: 500 }
       );
     }
 
+    const inviteUrl = `${appUrl}/auth/callback?token_hash=${encodeURIComponent(hashedToken)}&type=${encodeURIComponent(verificationType)}&next=${encodeURIComponent(acceptInvitePath)}`;
     const orgName = (invitation.organizations as any)?.name || "your organization";
-    const roleLabel = invitation.role === "owner" ? "Owner" : "Staff";
 
     await sendInviteEmail({
       to: invitation.email,
       inviterName: "Kounta",
       orgName,
       role: invitation.role,
-      inviteUrl: linkData.properties.action_link,
+      inviteUrl,
     });
 
     return NextResponse.json({ success: true });
