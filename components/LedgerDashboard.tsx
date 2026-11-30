@@ -5,11 +5,12 @@ import LedgerForm from "./LedgerForm";
 import CopForm from "./CopForm";
 import SummaryPanel from "./SummaryPanel";
 import { generateReceipt, exportLedgerPDF } from "@/lib/pdfUtils";
+import { exportLedgerEntries } from "@/lib/exportUtils";
 import { deleteLedgerEntry, deleteCopEntry } from "@/app/actions/ledger";
 import { useOrganization } from "@/components/providers/OrganizationProvider";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { formatCurrency } from "@/lib/format";
-import { BarChart3, Download, Search, ChevronLeft, ChevronRight, Calendar, X, FileText, Trash2, Receipt } from "lucide-react";
+import { BarChart3, Download, Search, ChevronLeft, ChevronRight, Calendar, X, FileText, Trash2, Receipt, FileSpreadsheet, ChevronDown } from "lucide-react";
 
 type Entry = {
   id: string;
@@ -60,6 +61,9 @@ export default function LedgerDashboard({
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
   const [showSummary, setShowSummary] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportFrom, setExportFrom] = useState(getLocalDate());
+  const [exportTo, setExportTo] = useState(getLocalDate());
   const [entryToDelete, setEntryToDelete] = useState<string | null>(null);
   const [copEntryToDelete, setCopEntryToDelete] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -281,9 +285,122 @@ export default function LedgerDashboard({
           <button onClick={() => setShowSummary(true)} className="px-5 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-sm font-bold shadow-sm hover:bg-gray-50 flex items-center gap-2 h-full min-h-[44px] transition-colors">
             <BarChart3 className="w-4 h-4" /> Summary
           </button>
-          <button onClick={handleExportPDF} className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:bg-primary-hover flex items-center gap-2 h-full min-h-[44px]">
-            <Download className="w-4 h-4" /> Export PDF
-          </button>
+
+          {/* Export Dropdown */}
+          <div className="relative">
+            <button 
+              onClick={() => {
+                if (!showExportMenu && dateFilter) {
+                  setExportFrom(dateFilter);
+                  setExportTo(dateFilter);
+                }
+                setShowExportMenu(!showExportMenu);
+              }} 
+              className="px-5 py-2.5 bg-primary text-[#ffffff] rounded-xl text-sm font-bold shadow-sm hover:bg-primary-hover flex items-center gap-2 h-full min-h-[44px]"
+            >
+              <Download className="w-4 h-4" /> Export <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+            </button>
+            {showExportMenu && (
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-gray-200 z-30 p-4 space-y-3 text-xs">
+                <div className="font-semibold text-gray-800 text-xs uppercase tracking-wider">
+                  Export Date Range
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-medium text-gray-500 mb-1">From</label>
+                    <input
+                      type="date"
+                      value={exportFrom}
+                      onChange={(e) => setExportFrom(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-gray-200 bg-white text-gray-900 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-gray-500 mb-1">To</label>
+                    <input
+                      type="date"
+                      value={exportTo}
+                      onChange={(e) => setExportTo(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-gray-200 bg-white text-gray-900 rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="border-t border-gray-100 pt-2 space-y-1">
+                  <button
+                    onClick={() => {
+                      const rangeEntries = initialEntries.filter((e) => {
+                        const d = e.entry_date || e.created_at.split("T")[0];
+                        return (!exportFrom || d >= exportFrom) && (!exportTo || d <= exportTo);
+                      });
+                      const rangeCops = initialCopEntries.filter((c) => {
+                        const d = c.entry_date || c.created_at.split("T")[0];
+                        return (!exportFrom || d >= exportFrom) && (!exportTo || d <= exportTo);
+                      });
+                      if (rangeEntries.length === 0 && rangeCops.length === 0) {
+                        alert("No records found in this date range.");
+                        return;
+                      }
+                      exportLedgerEntries("xlsx", title, rangeEntries, rangeCops);
+                      setShowExportMenu(false);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-gray-50 rounded-lg flex items-center gap-2 text-gray-700 font-medium"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                    Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={() => {
+                      const rangeEntries = initialEntries.filter((e) => {
+                        const d = e.entry_date || e.created_at.split("T")[0];
+                        return (!exportFrom || d >= exportFrom) && (!exportTo || d <= exportTo);
+                      });
+                      if (rangeEntries.length === 0) {
+                        alert("No records found in this date range.");
+                        return;
+                      }
+                      exportLedgerEntries("csv", title, rangeEntries);
+                      setShowExportMenu(false);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-gray-50 rounded-lg flex items-center gap-2 text-gray-700 font-medium"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-blue-600" />
+                    CSV (.csv)
+                  </button>
+                  <button
+                    onClick={() => {
+                      const rangeEntries = initialEntries.filter((e) => {
+                        const d = e.entry_date || e.created_at.split("T")[0];
+                        return (!exportFrom || d >= exportFrom) && (!exportTo || d <= exportTo);
+                      });
+                      const rangeCops = initialCopEntries.filter((c) => {
+                        const d = c.entry_date || c.created_at.split("T")[0];
+                        return (!exportFrom || d >= exportFrom) && (!exportTo || d <= exportTo);
+                      });
+                      if (rangeEntries.length === 0 && rangeCops.length === 0) {
+                        alert("No records found in this date range.");
+                        return;
+                      }
+                      const rev = rangeEntries.reduce((s, r) => s + Number(r.price || 0), 0);
+                      const cop = rangeCops.reduce((s, r) => s + Number(r.amount || 0), 0);
+                      exportLedgerPDF({
+                        filteredRows: rangeEntries,
+                        totalRevenue: rev,
+                        totalCop: cop,
+                        copRows: rangeCops,
+                        filterDate: exportFrom === exportTo ? exportFrom : `${exportFrom} to ${exportTo}`,
+                        title,
+                      });
+                      setShowExportMenu(false);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-gray-50 rounded-lg flex items-center gap-2 text-gray-700 font-medium"
+                  >
+                    <FileText className="w-4 h-4 text-rose-600" />
+                    PDF Document
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       

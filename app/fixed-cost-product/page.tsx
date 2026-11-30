@@ -32,6 +32,7 @@ export default async function FixedCostProductPage() {
     .from("publishing_ledger")
     .select("*")
     .eq('organization_id', orgId)
+    .is('deleted_at', null)
     .order("created_at", { ascending: false });
 
   if (entriesError) {

@@ -4,43 +4,65 @@ import { createServerClient } from '@supabase/ssr'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
-  const code = searchParams.get('code')
-  // if "next" is in param, use it as the redirect URL
   const next = searchParams.get('next') ?? '/'
 
-  if (code) {
-    const cookieStore = await cookies()
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co'
-    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder'
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co'
+  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder'
 
-    const supabase = createServerClient(
-      supabaseUrl,
-      supabaseAnonKey,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll()
-          },
-          setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) =>
-                cookieStore.set(name, value, options)
-              )
-            } catch (error) {
-              // The `setAll` method was called from a Server Component.
-              // This can be ignored if you have middleware refreshing user sessions.
-            }
-          },
+  const cookieStore = await cookies()
+
+  const supabase = createServerClient(
+    supabaseUrl,
+    supabaseAnonKey,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll()
         },
-      }
-    )
-    
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            )
+          } catch {
+            // Called from a Server Component — safe to ignore;
+            // middleware will refresh the session on the next request.
+          }
+        },
+      },
+    }
+  )
+
+  // --- PKCE flow (standard OAuth / password reset / email confirm) ---
+  const code = searchParams.get('code')
+  if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
       return NextResponse.redirect(`${origin}${next}`)
     }
+    console.error('exchangeCodeForSession failed:', error.message)
   }
 
-  // return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/login?error=Could not authenticate user`)
+  // --- OTP / magic-link flow (token_hash + type) ---
+  // generateLink() produces a Supabase verify URL that redirects here with
+  // token_hash and type instead of a PKCE code.
+  const tokenHash = searchParams.get('token_hash')
+  const type = searchParams.get('type') as
+    | 'magiclink'
+    | 'recovery'
+    | 'invite'
+    | 'email'
+    | 'sms'
+    | null
+
+  if (tokenHash && type) {
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
+    if (!error) {
+      return NextResponse.redirect(`${origin}${next}`)
+    }
+    console.error('verifyOtp failed:', error.message)
+  }
+
+  // Both methods failed — redirect to an error page
+  return NextResponse.redirect(`${origin}/login?error=Could+not+authenticate+user`)
 }

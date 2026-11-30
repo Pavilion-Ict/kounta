@@ -2,6 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { exportSummaryPDF } from "@/lib/pdfUtils";
+import { downloadCSV, downloadExcel } from "@/lib/exportUtils";
+import { FileSpreadsheet, FileText } from "lucide-react";
 
 export default function SummaryPanel({ 
   rows, 
@@ -72,7 +74,7 @@ export default function SummaryPanel({
   const totalCop = copInRange.reduce((s, r) => s + Number(r.amount), 0);
   const grossProfit = totalRevenue - totalCop;
 
-  const handleExport = () => {
+  const handleExportPDF = () => {
     exportSummaryPDF({
       byDate,
       inRange,
@@ -85,6 +87,118 @@ export default function SummaryPanel({
       to,
       title
     });
+  };
+
+  const handleExportCSV = () => {
+    if (inRange.length === 0) {
+      alert("No records found in this date range.");
+      return;
+    }
+    const headers = [
+      "Date",
+      "Client Name",
+      "Description / Item",
+      "Quantity",
+      "Price (₦)",
+      "Balance Owed (₦)",
+      "Payment Method",
+      "Delivery Method",
+      "Expenses (₦)",
+      "Notes",
+    ];
+    const rows = inRange.map((r) => [
+      r.entry_date || (r.created_at ? r.created_at.split("T")[0] : ""),
+      r.client_name || "",
+      r.description || "",
+      Number(r.qty || 1),
+      Number(r.price || 0),
+      Number(r.balance || 0),
+      r.payment_method || "",
+      r.delivery_method || "",
+      Number(r.expenses || 0),
+      r.note || "",
+    ]);
+    const cleanTitle = title.replace(/\s+/g, "_");
+    downloadCSV(`${cleanTitle}_Summary_${from}_to_${to}`, headers, rows);
+  };
+
+  const handleExportExcel = async () => {
+    if (inRange.length === 0 && copInRange.length === 0 && stockInRange.length === 0) {
+      alert("No records found in this date range.");
+      return;
+    }
+
+    const sheets: { sheetName: string; headers: string[]; rows: (string | number | null | undefined)[][] }[] = [
+      {
+        sheetName: "Summary",
+        headers: ["Metric", "Value"],
+        rows: [
+          ["Report", `${title} Summary`],
+          ["Period From", from],
+          ["Period To", to],
+          ["Total Entries", inRange.length],
+          ["Total Revenue (₦)", totalRevenue],
+          ["Total COP (₦)", totalCop],
+          ["Gross Profit (₦)", grossProfit],
+        ],
+      },
+      {
+        sheetName: "Sales Records",
+        headers: [
+          "Date",
+          "Client Name",
+          "Description / Item",
+          "Quantity",
+          "Price (₦)",
+          "Balance Owed (₦)",
+          "Payment Method",
+          "Delivery Method",
+          "Expenses (₦)",
+          "Notes",
+        ],
+        rows: inRange.map((r) => [
+          r.entry_date || (r.created_at ? r.created_at.split("T")[0] : ""),
+          r.client_name || "",
+          r.description || "",
+          Number(r.qty || 1),
+          Number(r.price || 0),
+          Number(r.balance || 0),
+          r.payment_method || "",
+          r.delivery_method || "",
+          Number(r.expenses || 0),
+          r.note || "",
+        ]),
+      },
+    ];
+
+    if (copInRange.length > 0) {
+      sheets.push({
+        sheetName: "Cost of Production",
+        headers: ["Date", "Item", "Amount (₦)", "Notes"],
+        rows: copInRange.map((c) => [
+          c.entry_date || (c.created_at ? c.created_at.split("T")[0] : ""),
+          c.item || "",
+          Number(c.amount || 0),
+          c.note || "",
+        ]),
+      });
+    }
+
+    if (stockInRange.length > 0) {
+      sheets.push({
+        sheetName: "Stock Logs",
+        headers: ["Date", "Opening Stock", "Closing Stock", "Notes"],
+        rows: stockInRange.map((s) => [
+          s.date || "",
+          s.opening_stock || "",
+          s.closing_stock || "",
+          s.additional_notes || "",
+        ]),
+      });
+    }
+
+    const cleanTitle = title.replace(/\s+/g, "_");
+    await downloadExcel(`${cleanTitle}_Summary_${from}_to_${to}`, sheets);
   };
 
   return (
@@ -116,9 +230,17 @@ export default function SummaryPanel({
               <input type="date" value={to} onChange={e => setTo(e.target.value)} className="block w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-sm" />
             </div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto mt-2 sm:mt-0">
-              <button onClick={() => { setFrom(minDate); setTo(maxDate); }} className="flex-1 sm:flex-none px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50">All time</button>
-              <button onClick={() => { setFrom(TODAY); setTo(TODAY); }} className="flex-1 sm:flex-none px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50">Today</button>
-              <button onClick={handleExport} className="w-full sm:w-auto px-4 py-2 bg-primary text-white rounded-lg text-sm font-bold shadow-sm hover:bg-primary-hover">⬇ Export PDF</button>
+              <button onClick={() => { setFrom(minDate); setTo(maxDate); }} className="flex-1 sm:flex-none px-3 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-50">All time</button>
+              <button onClick={() => { setFrom(TODAY); setTo(TODAY); }} className="flex-1 sm:flex-none px-3 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-50">Today</button>
+              <button onClick={handleExportExcel} className="flex-1 sm:flex-none px-3.5 py-2 bg-emerald-600 text-[#ffffff] rounded-lg text-xs font-bold shadow-sm hover:bg-emerald-700 inline-flex items-center justify-center gap-1.5">
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Excel (.xlsx)
+              </button>
+              <button onClick={handleExportCSV} className="flex-1 sm:flex-none px-3.5 py-2 bg-indigo-600 text-[#ffffff] rounded-lg text-xs font-bold shadow-sm hover:bg-indigo-700 inline-flex items-center justify-center gap-1.5">
+                <FileSpreadsheet className="w-3.5 h-3.5" /> CSV
+              </button>
+              <button onClick={handleExportPDF} className="w-full sm:w-auto px-3.5 py-2 bg-primary text-[#ffffff] rounded-lg text-xs font-bold shadow-sm hover:bg-primary-hover inline-flex items-center justify-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" /> PDF
+              </button>
             </div>
           </div>
 

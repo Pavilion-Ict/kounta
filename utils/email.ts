@@ -66,6 +66,7 @@ export async function sendInviteEmail({
                   </p>
                   <p style="color: #4b5563; line-height: 1.6; margin: 0 0 28px;">
                     Click the button below to accept the invitation and access your workspace.
+                    If you don't have an account yet, one will be created for you automatically.
                   </p>
                   <table cellpadding="0" cellspacing="0" style="margin: 0 auto 28px;">
                     <tr>
@@ -76,7 +77,7 @@ export async function sendInviteEmail({
                   </table>
                   <p style="color: #9ca3af; font-size: 12px; margin: 0;">
                     If you didn't expect this invitation, you can safely ignore this email.
-                    This link will expire in 7 days.
+                    This link expires in 1 hour — if it has expired, ask the owner to resend.
                   </p>
                 </td>
               </tr>

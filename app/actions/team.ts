@@ -66,7 +66,7 @@ export async function inviteTeamMember(email: string, role: "owner" | "staff") {
     .eq("email", cleanEmail)
     .is("accepted_at", null);
 
-  // Generate unique token
+  // Generate unique token for our invitations table
   const token = crypto.randomUUID();
 
   const { error: inviteInsertError } = await admin.from("invitations").insert({
@@ -92,7 +92,32 @@ export async function inviteTeamMember(email: string, role: "owner" | "staff") {
   const orgName = org?.name || "your organization";
   const inviterName = user.user_metadata?.full_name || user.email || "A team admin";
   const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const inviteUrl = `${appUrl}/auth/accept-invite?token=${token}`;
+
+  // The accept-invite page URL — this is where Supabase will redirect after magic-link auth
+  const acceptInviteUrl = `${appUrl}/auth/accept-invite?token=${token}`;
+
+  // Route the magic link through /auth/callback so the PKCE code gets exchanged
+  // and the session cookie is established BEFORE the accept-invite page runs.
+  const callbackUrl = `${appUrl}/auth/callback?next=${encodeURIComponent(acceptInviteUrl)}`;
+
+  // Generate a Supabase magic link that signs the invitee in (creating their account if
+  // needed) and redirects them to the accept-invite page.
+  // The redirect goes through /auth/callback which exchanges the code, then follows `next`.
+  const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email: cleanEmail,
+    options: {
+      redirectTo: callbackUrl,
+    },
+  });
+
+  // Fall back to the plain accept-invite URL if magic-link generation fails
+  // (e.g. Supabase email auth disabled) — the invitee will need an existing account.
+  const inviteUrl = linkData?.properties?.action_link ?? acceptInviteUrl;
+
+  if (linkError) {
+    console.warn("Magic link generation failed, falling back to plain invite URL:", linkError.message);
+  }
 
   try {
     await sendInviteEmail({
@@ -105,7 +130,6 @@ export async function inviteTeamMember(email: string, role: "owner" | "staff") {
   } catch (emailErr: any) {
     console.error("Nodemailer error:", emailErr);
     // Don't fail the whole action if SMTP is not configured yet in local/dev
-    // Return friendly warning
     return {
       success: true,
       warning:

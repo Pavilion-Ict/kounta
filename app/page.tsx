@@ -1,8 +1,14 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
 import DashboardView from "@/components/dashboard/DashboardView";
 import type { DashboardData } from "@/components/dashboard/DashboardView";
+
+function getAdminClient() {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
+  return createAdminClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +31,7 @@ async function getDashboardData(user: any, orgId: string): Promise<DashboardData
   endOfPrevWeek.setDate(endOfPrevWeek.getDate() - 1);
   const endPrevStr = endOfPrevWeek.toISOString().split("T")[0];
 
-  // Fire ALL queries in parallel
+  // Fire ALL queries in parallel (filtering out soft-deleted records)
   const [
     catRes,
     pubSalesRes,
@@ -42,60 +48,71 @@ async function getDashboardData(user: any, orgId: string): Promise<DashboardData
     supabase
       .from("publishing_catalogue")
       .select("*")
-      .eq("organization_id", orgId),
+      .eq("organization_id", orgId)
+      .is("deleted_at", null),
     supabase
       .from("publishing_ledger")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .gte("entry_date", startPrevStr),
     supabase
       .from("publishing_ledger")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .is("entry_date", null)
       .gte("created_at", startPrevStr),
     supabase
       .from("digital_prints_ledger")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .gte("entry_date", startPrevStr),
     supabase
       .from("digital_prints_ledger")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .is("entry_date", null)
       .gte("created_at", startPrevStr),
     supabase
       .from("digital_prints_cop")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .gte("entry_date", startPrevStr),
     supabase
       .from("digital_prints_cop")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .is("entry_date", null)
       .gte("created_at", startPrevStr),
     supabase
       .from("company_expenses")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .gte("entry_date", startPrevStr),
     supabase
       .from("company_expenses")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .is("entry_date", null)
       .gte("created_at", startPrevStr),
     supabase
       .from("company_income")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .gte("entry_date", startPrevStr),
     supabase
       .from("company_income")
       .select("*")
       .eq("organization_id", orgId)
+      .is("deleted_at", null)
       .is("entry_date", null)
       .gte("created_at", startPrevStr),
   ]);
@@ -277,17 +294,26 @@ export default async function AdminPage() {
 
   let orgId = cookieStore.get("current_org_id")?.value;
   if (!orgId) {
-    const { data: membership } = await supabase
+    // Use admin client to bypass RLS — membership read must work for both owners and staff.
+    // Auth is already verified above via supabase.auth.getUser().
+    const admin = getAdminClient();
+    const { data: membership } = await admin
       .from("memberships")
       .select("organization_id")
       .eq("user_id", user.id)
       .eq("status", "active")
       .limit(1)
       .single();
-    if (!membership) redirect('/onboarding');
+    if (!membership) redirect("/onboarding");
     orgId = membership.organization_id;
+    // Persist the resolved org in the cookie so subsequent page loads skip this lookup
+    cookieStore.set("current_org_id", membership.organization_id, {
+      path: "/",
+      maxAge: 31536000,
+      sameSite: "lax",
+    });
   }
-  if (!orgId) redirect('/onboarding');
+  if (!orgId) redirect("/onboarding");
 
   const data = await getDashboardData(user, orgId);
 

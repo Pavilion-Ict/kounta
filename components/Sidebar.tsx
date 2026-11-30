@@ -13,7 +13,8 @@ import {
   Menu,
   LogOut,
   Plus,
-  Settings
+  Settings,
+  Receipt
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { useOrganization } from "@/components/providers/OrganizationProvider";
@@ -24,6 +25,7 @@ const navItems = [
   { name: "Fixed Cost Product", href: "/fixed-cost-product", icon: Package },
   { name: "Non-Fixed Cost", href: "/non-fixed-cost-product", icon: Box },
   { name: "Additional Income/Exp", href: "/income-expenses", icon: CircleDollarSign },
+  { name: "Unpaid Balances", href: "/unpaid-balances", icon: Receipt },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

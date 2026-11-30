@@ -29,6 +29,7 @@ export default async function Ledger({ tableName, title }: { tableName: string; 
     .from(tableName)
     .select("*")
     .eq('organization_id', orgId)
+    .is('deleted_at', null)
     .order("created_at", { ascending: false });
 
   if (entriesError) {
@@ -41,6 +42,7 @@ export default async function Ledger({ tableName, title }: { tableName: string; 
     .from(copTableName)
     .select("*")
     .eq('organization_id', orgId)
+    .is('deleted_at', null)
     .order("created_at", { ascending: false });
 
   if (copError) {

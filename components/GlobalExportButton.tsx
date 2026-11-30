@@ -3,20 +3,24 @@
 import { useState } from "react";
 import { getGlobalSummaryData } from "@/app/actions/global";
 import { exportGlobalSummaryPDF } from "@/lib/pdfUtils";
+import { downloadCSV, downloadExcel } from "@/lib/exportUtils";
+import { FileSpreadsheet, FileText, ChevronDown, Download } from "lucide-react";
 
 export default function GlobalExportButton() {
   const TODAY = new Date().toISOString().split('T')[0];
   const [from, setFrom] = useState(TODAY);
   const [to, setTo] = useState(TODAY);
   const [loading, setLoading] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
 
   const LEDGERS = [
-    { key: 'publishing_ledger', title: 'Fixed Cost Product' },
-    { key: 'digital_prints_ledger', title: 'Non-Fixed Cost Product' },
-    { key: 'general_ledger', title: 'General' },
+    { key: "publishing_ledger", title: "Fixed Cost Product" },
+    { key: "digital_prints_ledger", title: "Non-Fixed Cost Product" },
+    { key: "general_ledger", title: "General" },
   ];
 
-  const handleExport = async () => {
+  const handleExport = async (format: "pdf" | "xlsx" | "csv") => {
+    setShowDropdown(false);
     setLoading(true);
     try {
       const data = await getGlobalSummaryData(from, to);
@@ -24,38 +28,45 @@ export default function GlobalExportButton() {
       const ledgersData = LEDGERS.map(({ key, title }) => {
         const inRange = data.allSales.filter((r: any) => r.ledger === key);
         const copInRange = data.allCops.filter((r: any) => r.ledger === key);
-        const stockLogsInRange = key === 'publishing_ledger'
-          ? (data.allStockLogs || []).filter((s: any) => {
-              const d = s.date || s.created_at?.split('T')[0];
-              return d >= from && d <= to;
-            })
-          : [];
+        const stockLogsInRange =
+          key === "publishing_ledger"
+            ? (data.allStockLogs || []).filter((s: any) => {
+                const d = s.date || s.created_at?.split("T")[0];
+                return d >= from && d <= to;
+              })
+            : [];
 
         const byDateMap: Record<string, any[]> = {};
-        inRange.forEach((r: any) => { 
-          const d = r.entry_date || r.created_at.split('T')[0];
-          if (!byDateMap[d]) byDateMap[d] = []; 
-          byDateMap[d].push(r); 
+        inRange.forEach((r: any) => {
+          const d = r.entry_date || r.created_at.split("T")[0];
+          if (!byDateMap[d]) byDateMap[d] = [];
+          byDateMap[d].push(r);
         });
         stockLogsInRange.forEach((s: any) => {
-          const d = s.date || s.created_at?.split('T')[0];
+          const d = s.date || s.created_at?.split("T")[0];
           if (!byDateMap[d]) byDateMap[d] = [];
         });
-        const byDate = Object.entries(byDateMap).sort((a, b) => b[0].localeCompare(a[0]));
+        const byDate = Object.entries(byDateMap).sort((a, b) =>
+          b[0].localeCompare(a[0])
+        );
 
         let totalRevenue = 0;
         inRange.forEach((r: any) => {
-          if (key === 'publishing_ledger' || key === 'digital_prints_ledger') {
+          if (key === "publishing_ledger" || key === "digital_prints_ledger") {
             totalRevenue += Number(r.price || 0);
           } else {
-            totalRevenue += (Number(r.qty || 1) * Number(r.price || 0));
+            totalRevenue += Number(r.qty || 1) * Number(r.price || 0);
           }
         });
 
-        const totalCop = copInRange.reduce((s: number, r: any) => s + Number(r.amount), 0);
+        const totalCop = copInRange.reduce(
+          (s: number, r: any) => s + Number(r.amount),
+          0
+        );
         const grossProfit = totalRevenue - totalCop;
 
         return {
+          key,
           title,
           byDate,
           inRange,
@@ -65,47 +76,207 @@ export default function GlobalExportButton() {
           copRows: copInRange,
           stockLogs: stockLogsInRange,
         };
-      }).filter(l => l.inRange.length > 0 || l.copRows.length > 0 || l.stockLogs.length > 0);
+      }).filter(
+        (l) => l.inRange.length > 0 || l.copRows.length > 0 || l.stockLogs.length > 0
+      );
 
-      if (ledgersData.length === 0) {
+      if (
+        ledgersData.length === 0 &&
+        data.allExpenses.length === 0 &&
+        data.allIncome.length === 0
+      ) {
         alert("No records found in this date range.");
         return;
       }
 
-      exportGlobalSummaryPDF({
-        ledgers: ledgersData,
-        allExpenses: data.allExpenses,
-        allIncome: data.allIncome,
-        from,
-        to
-      });
+      if (format === "pdf") {
+        exportGlobalSummaryPDF({
+          ledgers: ledgersData,
+          allExpenses: data.allExpenses,
+          allIncome: data.allIncome,
+          from,
+          to,
+        });
+        return;
+      }
+
+      if (format === "csv") {
+        const headers = [
+          "Date",
+          "Ledger",
+          "Client Name",
+          "Description",
+          "Quantity",
+          "Price (₦)",
+          "Balance (₦)",
+          "Payment Method",
+          "Delivery Method",
+          "Notes",
+        ];
+        const rows = data.allSales.map((s: any) => [
+          s.entry_date || "",
+          s.ledger === "publishing_ledger"
+            ? "Fixed Cost Product"
+            : "Non-Fixed Cost Product",
+          s.client_name || "",
+          s.description || "",
+          Number(s.qty || 1),
+          Number(s.price || 0),
+          Number(s.balance || 0),
+          s.payment_method || "",
+          s.delivery_method || "",
+          s.note || "",
+        ]);
+        downloadCSV(`Global_Sales_Summary_${from}_to_${to}`, headers, rows);
+        return;
+      }
+
+      if (format === "xlsx") {
+        let totalRev = 0, totalCop = 0;
+        ledgersData.forEach(l => {
+          totalRev += l.totalRevenue;
+          totalCop += l.totalCop;
+        });
+        const totalExp = data.allExpenses.reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        const totalInc = data.allIncome.reduce((s: number, i: any) => s + Number(i.amount || 0), 0);
+        const gross = totalRev - totalCop;
+        const net = gross + totalInc - totalExp;
+
+        const summaryHeaders = ["Metric", "Amount (₦)", "Notes"];
+        const summaryRows = [
+          ["Period From", from, ""],
+          ["Period To", to, ""],
+          ["Total Sales Revenue", totalRev, "All ledgers combined"],
+          ["Total Cost of Production (COP)", totalCop, "Direct manufacturing cost"],
+          ["Gross Profit", gross, "Revenue - COP"],
+          ["Total Operating Expenses", totalExp, "Company overhead & running costs"],
+          ["Additional Income", totalInc, "Sundry / other revenues"],
+          ["Net Income", net, "Gross Profit + Additional Income - Expenses"],
+        ];
+
+        const salesHeaders = [
+          "Date", "Ledger", "Client", "Item", "Qty", "Price (₦)", "Balance (₦)", "Payment", "Delivery", "Notes"
+        ];
+        const salesRows = data.allSales.map((s: any) => [
+          s.entry_date || "",
+          s.ledger === "publishing_ledger" ? "Fixed Cost Product" : "Non-Fixed Cost Product",
+          s.client_name || "",
+          s.description || "",
+          Number(s.qty || 1),
+          Number(s.price || 0),
+          Number(s.balance || 0),
+          s.payment_method || "",
+          s.delivery_method || "",
+          s.note || "",
+        ]);
+
+        const copHeaders = ["Date", "Ledger", "Item", "Amount (₦)", "Notes"];
+        const copRows = data.allCops.map((c: any) => [
+          c.entry_date || "",
+          c.ledger === "publishing_ledger" ? "Fixed Cost Product" : "Non-Fixed Cost Product",
+          c.item || "",
+          Number(c.amount || 0),
+          c.note || "",
+        ]);
+
+        const financeHeaders = ["Date", "Type", "Category / Source", "Description", "Amount (₦)"];
+        const expRows = data.allExpenses.map((e: any) => [
+          e.entry_date || "", "Expense", e.category || "General", e.description || "", Number(e.amount || 0)
+        ]);
+        const incRows = data.allIncome.map((i: any) => [
+          i.entry_date || "", "Income", i.source || "General", i.description || "", Number(i.amount || 0)
+        ]);
+
+        downloadExcel(`Global_Summary_${from}_to_${to}`, [
+          { sheetName: "Executive Summary", headers: summaryHeaders, rows: summaryRows },
+          { sheetName: "Sales Records", headers: salesHeaders, rows: salesRows },
+          { sheetName: "Cost of Production", headers: copHeaders, rows: copRows },
+          { sheetName: "Expenses & Income", headers: financeHeaders, rows: [...expRows, ...incRows] },
+        ]);
+      }
     } catch (e) {
-      alert("Failed to export global summary");
+      console.error(e);
+      alert("Failed to export data.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mb-10 flex flex-col sm:flex-row items-center gap-4">
+    <div className="bg-white p-6 rounded-2xl shadow-xs border border-gray-100 mb-10 flex flex-col sm:flex-row items-center gap-4">
       <div className="flex-1 flex flex-col sm:flex-row gap-4 items-center w-full">
-        <h3 className="font-bold text-gray-800 text-sm uppercase tracking-wider min-w-[max-content]">Global Export</h3>
+        <h3 className="font-bold text-gray-800 text-sm uppercase tracking-wider min-w-[max-content] flex items-center gap-1.5">
+          <Download className="w-4 h-4 text-primary" />
+          Global Export
+        </h3>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <label className="text-xs font-semibold text-gray-500 uppercase">From:</label>
-          <input type="date" value={from} onChange={e => setFrom(e.target.value)} className="w-full sm:w-auto px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-sm" />
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="w-full sm:w-auto px-3 py-1.5 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-primary text-sm"
+          />
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <label className="text-xs font-semibold text-gray-500 uppercase">To:</label>
-          <input type="date" value={to} onChange={e => setTo(e.target.value)} className="w-full sm:w-auto px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-sm" />
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className="w-full sm:w-auto px-3 py-1.5 border border-gray-300 bg-white text-gray-900 rounded-lg focus:ring-2 focus:ring-primary text-sm"
+          />
         </div>
       </div>
-      <button 
-        onClick={handleExport} 
-        disabled={loading}
-        className="w-full sm:w-auto px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-bold shadow-md hover:bg-primary-hover hover:shadow-lg transition-all disabled:opacity-50"
-      >
-        {loading ? "Exporting..." : "⬇ Export Global Summary PDF"}
-      </button>
+
+      {/* Export Action Button with Dropdown */}
+      <div className="relative w-full sm:w-auto">
+        <div className="flex rounded-xl shadow-md overflow-hidden">
+          <button
+            onClick={() => handleExport("xlsx")}
+            disabled={loading}
+            className="flex-1 sm:flex-initial px-5 py-2.5 bg-primary text-[#ffffff] text-sm font-bold hover:bg-primary-hover transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            {loading ? "Exporting..." : "Export Excel (.xlsx)"}
+          </button>
+          <button
+            onClick={() => setShowDropdown(!showDropdown)}
+            disabled={loading}
+            className="px-2.5 bg-primary-hover text-[#ffffff] hover:opacity-90 transition border-l border-white/20 flex items-center justify-center"
+            title="More export options"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Dropdown menu */}
+        {showDropdown && (
+          <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-gray-200 z-30 py-1.5 text-xs">
+            <button
+              onClick={() => handleExport("xlsx")}
+              className="w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center gap-2 text-gray-700"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <span>Microsoft Excel (.xlsx)</span>
+            </button>
+            <button
+              onClick={() => handleExport("csv")}
+              className="w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center gap-2 text-gray-700"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-blue-600" />
+              <span>Comma Separated (.csv)</span>
+            </button>
+            <button
+              onClick={() => handleExport("pdf")}
+              className="w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center gap-2 text-gray-700"
+            >
+              <FileText className="w-4 h-4 text-rose-600" />
+              <span>Printable PDF Document</span>
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

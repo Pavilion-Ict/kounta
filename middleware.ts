@@ -39,14 +39,19 @@ export async function middleware(request: NextRequest) {
     // Using getUser() is the recommended method for @supabase/ssr in middleware
     const { data: { user } } = await supabase.auth.getUser()
 
-    const isAuthRoute = request.nextUrl.pathname.startsWith('/login') || 
-                        request.nextUrl.pathname.startsWith('/signup') || 
-                        request.nextUrl.pathname.startsWith('/forgot-password') ||
-                        request.nextUrl.pathname.startsWith('/auth/callback');
-                        
-    const isPublicApiRoute = request.nextUrl.pathname.startsWith('/api/webhooks');
+    const pathname = request.nextUrl.pathname;
 
-    if (!user && !isAuthRoute && !isPublicApiRoute) {
+    const isAuthPage = pathname.startsWith('/login') || 
+                       pathname.startsWith('/signup') || 
+                       pathname.startsWith('/forgot-password');
+
+    const isPublicRoute = pathname.startsWith('/auth/callback') ||
+                          pathname.startsWith('/auth/accept-invite') ||
+                          pathname.startsWith('/auth/request-invite-link') ||
+                          pathname.startsWith('/api/auth/resend-invite-link') ||
+                          pathname.startsWith('/api/webhooks');
+
+    if (!user && !isAuthPage && !isPublicRoute) {
       // Redirect unauthenticated users to the login page
       const redirectUrl = request.nextUrl.clone()
       redirectUrl.pathname = '/login'
@@ -54,8 +59,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(redirectUrl)
     }
 
-    if (user && isAuthRoute) {
-      // Redirect authenticated users away from auth pages
+    if (user && isAuthPage) {
+      // Redirect authenticated users away from login/signup pages
       const redirectUrl = request.nextUrl.clone()
       redirectUrl.pathname = '/'
       return NextResponse.redirect(redirectUrl)

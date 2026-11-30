@@ -40,10 +40,12 @@ export default async function AcceptInvitePage({ searchParams }: AcceptInvitePro
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect(`/login?next=/auth/accept-invite?token=${encodeURIComponent(token)}`);
+    // Magic link expired or user arrived without a session.
+    // Send them to a page where they can request a new magic link for this token.
+    redirect(`/auth/request-invite-link?token=${encodeURIComponent(token)}`);
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
   const admin = createAdminClient(
     supabaseUrl,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -115,16 +117,36 @@ export default async function AcceptInvitePage({ searchParams }: AcceptInvitePro
   const fullName = user.user_metadata?.full_name || user.email?.split("@")[0] || "Team Member";
   await admin.from("profiles").upsert({ id: user.id, full_name: fullName });
 
-  // 2. Upsert membership
-  const { error: memberError } = await admin.from("memberships").upsert(
-    {
+  // 2. Check for existing membership — never downgrade an owner via an invite link
+  const { data: existingMembership } = await admin
+    .from("memberships")
+    .select("id, role, status")
+    .eq("organization_id", invitation.org_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  let memberError: any = null;
+
+  if (existingMembership) {
+    // Already a member — only update role/status if they are NOT already an owner
+    if (existingMembership.role !== "owner") {
+      const { error: updateError } = await admin
+        .from("memberships")
+        .update({ role: invitation.role, status: "active" })
+        .eq("id", existingMembership.id);
+      memberError = updateError;
+    }
+    // Existing owners silently pass through — their role is never touched
+  } else {
+    // Brand-new member — insert a fresh row
+    const { error: insertError } = await admin.from("memberships").insert({
       organization_id: invitation.org_id,
       user_id: user.id,
       role: invitation.role,
       status: "active",
-    },
-    { onConflict: "organization_id, user_id" }
-  );
+    });
+    memberError = insertError;
+  }
 
   if (memberError) {
     console.error("Error accepting invitation:", memberError);

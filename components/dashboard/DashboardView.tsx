@@ -4,11 +4,12 @@ import { useState } from "react";
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { Download, Inbox, Plus } from "lucide-react";
+import { Download, Inbox, Plus, FileSpreadsheet, FileText } from "lucide-react";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { getGlobalSummaryData } from "@/app/actions/global";
 import { exportGlobalSummaryPDF } from "@/lib/pdfUtils";
+import { downloadCSV, downloadExcel } from "@/lib/exportUtils";
 
 type ChartPoint = { name: string; revenue: number; expenses: number };
 
@@ -68,7 +69,7 @@ export default function DashboardView({ data }: { data: DashboardData }) {
     1
   );
 
-  const handleExport = async () => {
+  const handleExport = async (format: "pdf" | "xlsx" | "csv" = "pdf") => {
     setExportLoading(true);
     try {
       const res = await getGlobalSummaryData(exportFrom, exportTo);
@@ -128,17 +129,124 @@ export default function DashboardView({ data }: { data: DashboardData }) {
         (l) =>
           l.inRange.length > 0 || l.copRows.length > 0 || l.stockLogs.length > 0
       );
-      if (ledgersData.length === 0) {
+      if (
+        ledgersData.length === 0 &&
+        res.allExpenses.length === 0 &&
+        res.allIncome.length === 0
+      ) {
         alert("No records found in this date range.");
         return;
       }
-      exportGlobalSummaryPDF({
-        ledgers: ledgersData,
-        allExpenses: res.allExpenses,
-        allIncome: res.allIncome,
-        from: exportFrom,
-        to: exportTo,
-      });
+
+      if (format === "pdf") {
+        exportGlobalSummaryPDF({
+          ledgers: ledgersData,
+          allExpenses: res.allExpenses,
+          allIncome: res.allIncome,
+          from: exportFrom,
+          to: exportTo,
+        });
+        return;
+      }
+
+      if (format === "csv") {
+        const headers = [
+          "Date",
+          "Ledger",
+          "Client Name",
+          "Description",
+          "Quantity",
+          "Price (₦)",
+          "Balance (₦)",
+          "Payment Method",
+          "Delivery Method",
+          "Notes",
+        ];
+        const rows = res.allSales.map((s: any) => [
+          s.entry_date || "",
+          s.ledger === "publishing_ledger"
+            ? "Fixed Cost Product"
+            : "Non-Fixed Cost Product",
+          s.client_name || "",
+          s.description || "",
+          Number(s.qty || 1),
+          Number(s.price || 0),
+          Number(s.balance || 0),
+          s.payment_method || "",
+          s.delivery_method || "",
+          s.note || "",
+        ]);
+        downloadCSV(`Global_Sales_Summary_${exportFrom}_to_${exportTo}`, headers, rows);
+        return;
+      }
+
+      if (format === "xlsx") {
+        let totalRev = 0, totalCop = 0;
+        ledgersData.forEach((l) => {
+          totalRev += l.totalRevenue;
+          totalCop += l.totalCop;
+        });
+        const totalExp = res.allExpenses.reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        const totalInc = res.allIncome.reduce((s: number, i: any) => s + Number(i.amount || 0), 0);
+        const gross = totalRev - totalCop;
+        const net = gross + totalInc - totalExp;
+
+        await downloadExcel(`Global_Summary_${exportFrom}_to_${exportTo}`, [
+          {
+            sheetName: "Executive Summary",
+            headers: ["Metric", "Amount (₦)", "Notes"],
+            rows: [
+              ["Period From", exportFrom, ""],
+              ["Period To", exportTo, ""],
+              ["Total Sales Revenue", totalRev, "All ledgers combined"],
+              ["Total Cost of Production (COP)", totalCop, "Direct manufacturing cost"],
+              ["Gross Profit", gross, "Revenue - COP"],
+              ["Total Operating Expenses", totalExp, "Company overhead & running costs"],
+              ["Additional Income", totalInc, "Sundry / other revenues"],
+              ["Net Income", net, "Gross Profit + Additional Income - Expenses"],
+            ],
+          },
+          {
+            sheetName: "Sales Records",
+            headers: ["Date", "Ledger", "Client", "Item", "Qty", "Price (₦)", "Balance (₦)", "Payment", "Delivery", "Notes"],
+            rows: res.allSales.map((s: any) => [
+              s.entry_date || "",
+              s.ledger === "publishing_ledger" ? "Fixed Cost Product" : "Non-Fixed Cost Product",
+              s.client_name || "",
+              s.description || "",
+              Number(s.qty || 1),
+              Number(s.price || 0),
+              Number(s.balance || 0),
+              s.payment_method || "",
+              s.delivery_method || "",
+              s.note || "",
+            ]),
+          },
+          {
+            sheetName: "Cost of Production",
+            headers: ["Date", "Ledger", "Item", "Amount (₦)", "Notes"],
+            rows: res.allCops.map((c: any) => [
+              c.entry_date || "",
+              c.ledger === "publishing_ledger" ? "Fixed Cost Product" : "Non-Fixed Cost Product",
+              c.item || "",
+              Number(c.amount || 0),
+              c.note || "",
+            ]),
+          },
+          {
+            sheetName: "Expenses & Income",
+            headers: ["Date", "Type", "Category / Source", "Description", "Amount (₦)"],
+            rows: [
+              ...res.allExpenses.map((e: any) => [
+                e.entry_date || "", "Expense", e.category || "General", e.description || "", Number(e.amount || 0),
+              ]),
+              ...res.allIncome.map((i: any) => [
+                i.entry_date || "", "Income", i.source || "General", i.description || "", Number(i.amount || 0),
+              ]),
+            ],
+          },
+        ]);
+      }
     } catch {
       alert("Failed to export global summary");
     } finally {
@@ -170,14 +278,14 @@ export default function DashboardView({ data }: { data: DashboardData }) {
             className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
           >
             <Download className="h-4 w-4 text-gray-400" />
-            Export PDF
+            Export Report
           </button>
         </div>
       </div>
 
       {/* Export panel — slide-down */}
       {showExport && (
-        <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm flex flex-col sm:flex-row items-end gap-4">
+        <div className="rounded-2xl border border-gray-200/80 bg-white p-5 shadow-sm flex flex-col lg:flex-row items-end gap-4">
           <div className="flex-1 flex flex-col sm:flex-row gap-4 w-full">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-gray-500">From</label>
@@ -185,7 +293,7 @@ export default function DashboardView({ data }: { data: DashboardData }) {
                 type="date"
                 value={exportFrom}
                 onChange={(e) => setExportFrom(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="px-3 py-2 border border-gray-200 bg-white text-gray-900 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -194,18 +302,36 @@ export default function DashboardView({ data }: { data: DashboardData }) {
                 type="date"
                 value={exportTo}
                 onChange={(e) => setExportTo(e.target.value)}
-                className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="px-3 py-2 border border-gray-200 bg-white text-gray-900 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
               />
             </div>
           </div>
-          <button
-            onClick={handleExport}
-            disabled={exportLoading}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            {exportLoading ? "Exporting..." : "Download"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <button
+              onClick={() => handleExport("xlsx")}
+              disabled={exportLoading}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              {exportLoading ? "Exporting..." : "Excel (.xlsx)"}
+            </button>
+            <button
+              onClick={() => handleExport("csv")}
+              disabled={exportLoading}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-[#ffffff] shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              CSV (.csv)
+            </button>
+            <button
+              onClick={() => handleExport("pdf")}
+              disabled={exportLoading}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50"
+            >
+              <FileText className="h-4 w-4 text-rose-500" />
+              PDF
+            </button>
+          </div>
         </div>
       )}
 

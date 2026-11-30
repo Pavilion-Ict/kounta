@@ -18,8 +18,10 @@ import {
   AlertCircle,
   ExternalLink,
   Eye,
-  EyeOff
+  EyeOff,
+  History
 } from "lucide-react";
+import AuditLogView from "@/components/AuditLogView";
 import { updateOrgName, updateOrgLogo, updateAccountEmail, updateAccountPassword, updateAccountProfile } from "@/app/actions/settings";
 import { inviteTeamMember, getTeamMembers, getPendingInvitations, revokeInvitation, removeTeamMember } from "@/app/actions/team";
 import { createClient } from "@/utils/supabase/client";
@@ -47,7 +49,7 @@ export default function SettingsClient({
   isOwner,
   role,
 }: SettingsClientProps) {
-  const [activeTab, setActiveTab] = useState<"business" | "team" | "account">("business");
+  const [activeTab, setActiveTab] = useState<"business" | "team" | "account" | "audit">("business");
   const { reloadOrganizations } = useOrganization();
 
   // ── BUSINESS STATE ──────────────────────────────────────────────────────────
@@ -378,6 +380,18 @@ export default function SettingsClient({
         >
           <User className="w-4 h-4" />
           Account & Security
+        </button>
+
+        <button
+          onClick={() => setActiveTab("audit")}
+          className={`flex items-center gap-2 pb-3.5 px-1 text-sm font-semibold border-b-2 transition-all whitespace-nowrap ${
+            activeTab === "audit"
+              ? "border-[#3E4095] text-[#3E4095]"
+              : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+          }`}
+        >
+          <History className="w-4 h-4" />
+          Audit Logs
         </button>
       </div>
 
@@ -966,6 +980,13 @@ export default function SettingsClient({
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* ── TAB 4: AUDIT LOGS ─────────────────────────────────────────────────── */}
+      {activeTab === "audit" && (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <AuditLogView />
         </div>
       )}
     </div>

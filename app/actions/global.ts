@@ -23,33 +23,73 @@ export async function getGlobalSummaryData(from: string, to: string) {
   let allIncome: any[] = [];
   let allStockLogs: any[] = [];
 
-  // Publishing Catalogue
-  const { data: catData } = await supabase.from("publishing_catalogue").select("*").eq('organization_id', orgId);
+  // Publishing Catalogue (excluding soft-deleted)
+  const { data: catData } = await supabase
+    .from("publishing_catalogue")
+    .select("*")
+    .eq('organization_id', orgId)
+    .is('deleted_at', null);
+
   const catalogue = (catData || []).reduce((acc: any, c: any) => ({ ...acc, [c.service_name]: { cop: c.cop_rate } }), {});
 
   for (const { table, copTable } of ledgers) {
-    const { data: sales } = await supabase.from(table).select("*").eq('organization_id', orgId).gte('entry_date', from).lte('entry_date', to);
+    const { data: sales } = await supabase
+      .from(table)
+      .select("*")
+      .eq('organization_id', orgId)
+      .is('deleted_at', null)
+      .gte('entry_date', from)
+      .lte('entry_date', to);
+
     if (sales) {
       allSales = [...allSales, ...sales.map(s => ({ ...s, ledger: table }))];
     }
     
     if (copTable) {
-      const { data: cops } = await supabase.from(copTable).select("*").eq('organization_id', orgId).gte('entry_date', from).lte('entry_date', to);
+      const { data: cops } = await supabase
+        .from(copTable)
+        .select("*")
+        .eq('organization_id', orgId)
+        .is('deleted_at', null)
+        .gte('entry_date', from)
+        .lte('entry_date', to);
+
       if (cops) {
         allCops = [...allCops, ...cops.map(c => ({ ...c, ledger: table }))];
       }
     }
   }
 
-  // Stock logs (inventory_record)
-  const { data: stockLogs } = await supabase.from("inventory_record").select("*").eq('organization_id', orgId).gte('date', from).lte('date', to);
+  // Stock logs (inventory_record, excluding soft-deleted)
+  const { data: stockLogs } = await supabase
+    .from("inventory_record")
+    .select("*")
+    .eq('organization_id', orgId)
+    .is('deleted_at', null)
+    .gte('date', from)
+    .lte('date', to);
+
   if (stockLogs) allStockLogs = stockLogs;
 
-  // Expenses & Income
-  const { data: expenses } = await supabase.from("company_expenses").select("*").eq('organization_id', orgId).gte('entry_date', from).lte('entry_date', to);
+  // Expenses & Income (excluding soft-deleted)
+  const { data: expenses } = await supabase
+    .from("company_expenses")
+    .select("*")
+    .eq('organization_id', orgId)
+    .is('deleted_at', null)
+    .gte('entry_date', from)
+    .lte('entry_date', to);
+
   if (expenses) allExpenses = expenses;
 
-  const { data: income } = await supabase.from("company_income").select("*").eq('organization_id', orgId).gte('entry_date', from).lte('entry_date', to);
+  const { data: income } = await supabase
+    .from("company_income")
+    .select("*")
+    .eq('organization_id', orgId)
+    .is('deleted_at', null)
+    .gte('entry_date', from)
+    .lte('entry_date', to);
+
   if (income) allIncome = income;
 
   // Calculate inline publishing cops and append to allCops
@@ -58,13 +98,11 @@ export async function getGlobalSummaryData(from: string, to: string) {
       const unitCop = (catalogue[s.description] || { cop: 0 }).cop;
       if (unitCop > 0) {
         allCops.push({
-          id: `pub-cop-${s.id}`,
-          ledger: 'publishing_ledger',
           entry_date: s.entry_date,
-          created_at: s.created_at,
-          item: `${s.description} (x${s.qty})`,
-          note: `Auto-calculated from Publishing`,
-          amount: unitCop * (Number(s.qty) || 0)
+          item: s.description,
+          amount: unitCop * (Number(s.qty) || 1),
+          note: `Calculated from ${s.qty} unit(s)`,
+          ledger: 'publishing_ledger'
         });
       }
     }

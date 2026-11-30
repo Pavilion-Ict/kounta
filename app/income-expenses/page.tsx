@@ -34,11 +34,13 @@ export default async function IncomeExpensePage() {
       .from("company_expenses")
       .select("*")
       .eq('organization_id', orgId)
+      .is('deleted_at', null)
       .order("created_at", { ascending: false }),
     supabase
       .from("company_income")
       .select("*")
       .eq('organization_id', orgId)
+      .is('deleted_at', null)
       .order("created_at", { ascending: false })
   ]);
 
