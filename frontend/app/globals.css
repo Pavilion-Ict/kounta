@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+/*
+ * Kounta Design System — Dark Ledger Theme (#0A0C0A, #111411, #226B22)
+ * Dark-only theme with zero light-mode inversion hacks.
+ */
+:root {
+  color-scheme: dark;
+
+  --bg: #0A0C0A;
+  --surface: #111411;
+  --surface-subtle: #181D18;
+
+  --text: #F2F5F2;
+  --text-muted: #9BA89C;
+  --line: #212821;
+  --line-control: #364236;
+
+  --accent: #226B22;
+  --accent-hover: #2C822C;
+  --accent-text: #66C766;
+  --accent-tint: #132313;
+  --on-accent: #FFFFFF;
+  --focus-ring: #66C766;
+
+  --brand-cyan: #4DB69C;
+  --brand-cyan-text: #72CEB7;
+  --brand-cyan-bg: #10241F;
+  --brand-pink: #66C766;
+  --brand-pink-text: #85D685;
+  --brand-pink-bg: #132213;
+  --brand-yellow: #FBBF24;
+  --brand-yellow-bg: #261F0C;
+  --brand-yellow-text: #FDE047;
+  --on-brand-yellow: #0A0C0A;
+
+  --success: #4ADE80;
+  --success-bg: #102414;
+  --danger: #F87171;
+  --danger-bg: #2A1215;
+
+  /* Dark-mapped gray & brand compatibility tokens (leaves --color-white pure #ffffff) */
+  --color-gray-50: #0A0C0A;
+  --color-gray-100: #181D18;
+  --color-gray-200: #212821;
+  --color-gray-300: #333E33;
+  --color-gray-400: #8B978C;
+  --color-gray-500: #9BA89C;
+  --color-gray-600: #BFCAC0;
+  --color-gray-700: #D8E0D9;
+  --color-gray-800: #EAEFEA;
+  --color-gray-900: #F2F5F2;
+  --color-brand-blue-200: #226B22;
+  --color-brand-blue-300: #2C822C;
+  --color-brand-blue-100: #66C766;
+}
+
+@theme inline {
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-line: var(--line);
+  --color-line-control: var(--line-control);
+
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-primary-text: var(--accent-text);
+  --color-primary-tint: var(--accent-tint);
+  --color-on-primary: var(--on-accent);
+  --color-focus: var(--focus-ring);
+
+  --color-brand-blue-100: var(--brand-cyan);
+  --color-brand-blue-200: var(--accent);
+  --color-brand-blue-300: var(--accent-hover);
+  --color-brand-blue-400: #184D18;
+  --color-brand-cyan: var(--brand-cyan);
+  --color-brand-cyan-text: var(--brand-cyan-text);
+  --color-brand-cyan-bg: var(--brand-cyan-bg);
+  --color-brand-pink: var(--brand-pink);
+  --color-brand-pink-text: var(--brand-pink-text);
+  --color-brand-pink-bg: var(--brand-pink-bg);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-brand-yellow-bg: var(--brand-yellow-bg);
+  --color-brand-yellow-text: var(--brand-yellow-text);
+  --color-on-brand-yellow: var(--on-brand-yellow);
+
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    background-color: var(--bg);
+    color: var(--text);
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  a, button, summary, [role="button"], input[type="checkbox"], input[type="radio"], select {
+    cursor: pointer;
+  }
+
+  button:disabled, input:disabled, select:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.landing-theme {
+  --bg: #0A0C0A;
+  --surface: #111411;
+  --surface-subtle: #181D18;
+}
+
+.ledger-mark {
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: inset 0 -3px 0 0 #226B22;
+  padding-bottom: 1px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

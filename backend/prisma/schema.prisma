@@ -1,0 +1,234 @@
+// Kounta PostgreSQL schema (Neon / standard PostgreSQL)
+// Run `npx prisma db push` to sync tables to your Postgres database.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String       @unique
+  passwordHash String?      @map("password_hash")
+  fullName     String?      @map("full_name")
+  googleId     String?      @unique @map("google_id")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  profile      Profile?
+  memberships  Membership[]
+  authTokens   AuthToken[]
+
+  @@map("users")
+}
+
+model AuthToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String?   @map("user_id") @db.Uuid
+  email     String
+  type      String    // 'reset_password' | 'magic_invite'
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, type])
+  @@map("auth_tokens")
+}
+
+model Organization {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String
+  slug                String                @unique
+  logoUrl             String?               @map("logo_url")
+  createdAt           DateTime?             @default(now()) @map("created_at") @db.Timestamptz(6)
+  memberships         Membership[]
+  invitations         Invitation[]
+  auditLogs           AuditLog[]
+  publishingLedger    PublishingLedger[]
+  digitalPrintsLedger DigitalPrintsLedger[]
+  digitalPrintsCop    DigitalPrintsCop[]
+  companyExpenses     CompanyExpense[]
+  companyIncome       CompanyIncome[]
+  inventoryRecords    InventoryRecord[]
+  publishingCatalogue PublishingCatalogue[]
+
+  @@map("organizations")
+}
+
+model Profile {
+  id        String    @id @db.Uuid
+  fullName  String?   @map("full_name")
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model Membership {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  role           String       @default("staff")
+  status         String       @default("active")
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId        String       @map("org_id") @db.Uuid
+  email        String
+  role         String
+  token        String       @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invitedBy    String?      @map("invited_by") @db.Uuid
+  acceptedAt   DateTime?    @map("accepted_at") @db.Timestamptz(6)
+  createdAt    DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("invitations")
+}
+
+model PublishingLedger {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entryDate      String?      @map("entry_date")
+  clientName     String?      @map("client_name")
+  description    String?
+  qty            Float?
+  price          Float?
+  balance        Float?       @default(0)
+  expenses       Float?
+  paymentMethod  String?      @map("payment_method")
+  deliveryMethod String?      @map("delivery_method")
+  note           String?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("publishing_ledger")
+}
+
+model DigitalPrintsLedger {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entryDate      String?      @map("entry_date")
+  clientName     String?      @map("client_name")
+  description    String?
+  qty            Float?
+  price          Float?
+  balance        Float?       @default(0)
+  expenses       Float?
+  paymentMethod  String?      @map("payment_method")
+  deliveryMethod String?      @map("delivery_method")
+  note           String?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("digital_prints_ledger")
+}
+
+model DigitalPrintsCop {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entryDate      String?      @map("entry_date")
+  item           String?
+  note           String?
+  amount         Float?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("digital_prints_cop")
+}
+
+model CompanyExpense {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entryDate      String?      @map("entry_date")
+  category       String?
+  description    String?
+  amount         Float?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("company_expenses")
+}
+
+model CompanyIncome {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entryDate      String?      @map("entry_date")
+  source         String?
+  description    String?
+  amount         Float?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("company_income")
+}
+
+model InventoryRecord {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  date            String
+  openingStock    String?      @map("opening_stock")
+  additionalNotes String?      @map("additional_notes")
+  closingStock    String?      @map("closing_stock")
+  createdAt       DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy       String?      @map("deleted_by") @db.Uuid
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([date, organizationId])
+  @@map("inventory_record")
+}
+
+model PublishingCatalogue {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  serviceName    String       @map("service_name")
+  copRate        Float        @map("cop_rate")
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?      @map("deleted_by") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceName, organizationId])
+  @@map("publishing_catalogue")
+}
+
+model AuditLog {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String?      @map("user_id") @db.Uuid
+  userEmail      String?      @map("user_email")
+  userRole       String?      @map("user_role")
+  action         String
+  entityType     String       @map("entity_type")
+  entityId       String       @map("entity_id")
+  entityTitle    String?      @map("entity_title")
+  snapshot       Json?
+  createdAt      DateTime?    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)], map: "idx_audit_logs_org_created")
+  @@map("audit_logs")
+}
